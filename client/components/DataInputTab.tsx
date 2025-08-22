@@ -376,17 +376,13 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
     // Extract category
     const category = getValue(columnMap.category) || 'General';
 
-    // Extract customer name from description if available
-    const customerName = extractCustomerName(description);
-
     return {
       id,
       date,
       description: description.substring(0, 100), // Limit length
       amount: Math.abs(amount),
       type: amount > 0 ? 'Income' : 'Expense',
-      category,
-      customerName: customerName !== 'Unknown Customer' ? customerName : undefined
+      category
     };
   };
 
