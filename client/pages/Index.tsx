@@ -29,6 +29,7 @@ import MonthlySummaryTab from "@/components/MonthlySummaryTab";
 import DataInputTab from "@/components/DataInputTab";
 import CustomerTab from "@/components/CustomerTab";
 import FinalTab from "@/components/FinalTab";
+import ExcelUpload from "@/components/ExcelUpload";
 import {
   exportToExcel,
   exportMonthlySummaryToExcel,
@@ -350,7 +351,7 @@ export default function Index() {
             className="w-full"
           >
             <CardHeader>
-              <TabsList className="grid w-full grid-cols-5 h-12">
+              <TabsList className="grid w-full grid-cols-6 h-12">
                 <TabsTrigger value="transactions" className="text-base">
                   Transactions
                 </TabsTrigger>
@@ -365,6 +366,9 @@ export default function Index() {
                 </TabsTrigger>
                 <TabsTrigger value="datainput" className="text-base">
                   Data Input
+                </TabsTrigger>
+                <TabsTrigger value="import" className="text-base">
+                  Import Excel
                 </TabsTrigger>
               </TabsList>
             </CardHeader>
@@ -401,6 +405,15 @@ export default function Index() {
 
               <TabsContent value="datainput" className="mt-0">
                 <DataInputTab />
+              </TabsContent>
+
+              <TabsContent value="import" className="mt-0">
+                <ExcelUpload
+                  onTransactionsImported={(newTransactions) => {
+                    setTransactions([...transactions, ...newTransactions]);
+                    setActiveTab("transactions");
+                  }}
+                />
               </TabsContent>
             </CardContent>
           </Tabs>
