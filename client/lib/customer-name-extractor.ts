@@ -15,37 +15,29 @@ export function extractCustomerName(transactionDescription: string): string {
     return cleanCustomerName(simpleTransferMatch[1]);
   }
 
-  // Pattern 2: Enhanced MPAY/UPI patterns 
+  // Pattern 2: Enhanced MPAY/UPI patterns
   if (description.includes('MPAY') || description.includes('UPI')) {
-    // Handle modern MPAY format: "MPAYUPITRTR51828041 1 171SANJAY SINGH DUBINXX"
-    // Look for name after transaction codes and numbers
-    const modernMpayMatch = description.match(/MPAY(?:UPI)?(?:TR|TRTR)\d+\s*\d*\s*\d*\s*([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|DUBINXX|[A-Z]{2,4}XX)/i);
-    if (modernMpayMatch) {
-      const extractedName = modernMpayMatch[1].trim();
+    // Primary MPAY pattern: MPAYUPITRTR[numbers with spaces][CUSTOMER NAME][BANK_CODE]
+    // Examples: "MPAYUPITRTR51828041 1 171SANJAY SINGH DUBINXX" or "MPAYUPITRTR518283186218HARISH SINGH SSBINXX"
+    const mpayPrimaryMatch = description.match(/MPAY(?:UPI)?(?:TR|TRTR)([\d\s]+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|DUBINXX|[A-Z]{2,6}XX)/i);
+    if (mpayPrimaryMatch) {
+      const extractedName = mpayPrimaryMatch[2].trim();
       if (isValidName(extractedName)) {
         return cleanCustomerName(extractedName);
       }
     }
 
-    // Handle classic MPAY format: "MPAYUPITRTR545721108548SURESH LALSBINXXX18"
-    const classicMpayMatch = description.match(/MPAY(?:UPI)?TR[TR]*\d+([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|XXX)/i);
-    if (classicMpayMatch) {
-      const extractedName = classicMpayMatch[1].trim();
+    // Secondary MPAY pattern: MPAYUPITRTR[numbers directly attached][CUSTOMER NAME][BANK_CODE]
+    // For cases like "MPAYUPITRTR545721108548SURESH LALSBINXXX18"
+    const mpaySecondaryMatch = description.match(/MPAY(?:UPI)?(?:TR|TRTR)(\d+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|XXX)/i);
+    if (mpaySecondaryMatch) {
+      const extractedName = mpaySecondaryMatch[2].trim();
       if (isValidName(extractedName)) {
         return cleanCustomerName(extractedName);
       }
     }
 
-    // Alternative MPAY pattern with more flexible matching
-    const flexibleMpayMatch = description.match(/MPAY.*?\d+\s+([A-Z][A-Z\s]{3,25}?)(?:[A-Z]{3,4}XX|\d|$)/i);
-    if (flexibleMpayMatch) {
-      const extractedName = flexibleMpayMatch[1].trim();
-      if (isValidName(extractedName)) {
-        return cleanCustomerName(extractedName);
-      }
-    }
-
-    // UPI pattern with name
+    // Fallback UPI pattern
     const upiMatch = description.match(/UPI.*?\d+\s*([A-Z][A-Z\s]{3,25}?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|XXX)/i);
     if (upiMatch) {
       const extractedName = upiMatch[1].trim();
