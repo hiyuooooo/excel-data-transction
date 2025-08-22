@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Plus, Download, Trash2, Save, Edit3, FileSpreadsheet, Upload, RefreshCw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import * as XLSX from 'xlsx';
+import { extractCustomerName } from '@/lib/customer-name-extractor';
 
 interface DataRow {
   id: number;
@@ -375,13 +376,17 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
     // Extract category
     const category = getValue(columnMap.category) || 'General';
 
+    // Extract customer name from description if available
+    const customerName = extractCustomerName(description);
+
     return {
       id,
       date,
       description: description.substring(0, 100), // Limit length
       amount: Math.abs(amount),
       type: amount > 0 ? 'Income' : 'Expense',
-      category
+      category,
+      customerName: customerName !== 'Unknown Customer' ? customerName : undefined
     };
   };
 
