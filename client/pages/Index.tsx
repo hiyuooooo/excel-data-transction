@@ -30,6 +30,7 @@ import DataInputTab from "@/components/DataInputTab";
 import CustomerTab from "@/components/CustomerTab";
 import FinalTab from "@/components/FinalTab";
 import ExcelUpload from "@/components/ExcelUpload";
+import { updateTransactionWithCustomerName } from "@/lib/customer-name-extractor";
 import {
   exportToExcel,
   exportMonthlySummaryToExcel,
@@ -288,7 +289,9 @@ export default function Index() {
               <TabsContent value="import" className="mt-0">
                 <ExcelUpload
                   onTransactionsImported={(newTransactions) => {
-                    setTransactions([...transactions, ...newTransactions]);
+                    // Update depositor field with extracted customer names
+                    const updatedTransactions = newTransactions.map(updateTransactionWithCustomerName);
+                    setTransactions([...transactions, ...updatedTransactions]);
                     setActiveTab("transactions");
                   }}
                 />
