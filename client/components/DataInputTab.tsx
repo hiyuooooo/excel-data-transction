@@ -5,8 +5,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Plus, Download, Trash2, Save, Edit3, FileText, Upload, RefreshCw } from 'lucide-react';
+import { Plus, Download, Trash2, Save, Edit3, FileSpreadsheet, Upload, RefreshCw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import * as XLSX from 'xlsx';
 
 interface DataRow {
   id: number;
@@ -34,11 +35,11 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
   const [bulkInput, setBulkInput] = useState('');
   const [filename, setFilename] = useState('data_export');
 
-  // PDF processing states
-  const [isProcessingPDF, setIsProcessingPDF] = useState(false);
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  // Excel processing states
+  const [isProcessingExcel, setIsProcessingExcel] = useState(false);
+  const [excelFile, setExcelFile] = useState<File | null>(null);
   const [extractedData, setExtractedData] = useState<DataRow[]>([]);
-  const [pdfStatus, setPdfStatus] = useState<'idle' | 'processing' | 'success' | 'error'>('idle');
+  const [excelStatus, setExcelStatus] = useState<'idle' | 'processing' | 'success' | 'error'>('idle');
 
   const handleAddRow = () => {
     if (!newRow.description || !newRow.amount) {
@@ -152,65 +153,67 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
     alert(`Exported ${dataRows.length} rows to ${filename}.xlsx`);
   };
 
-  // PDF Processing Functions
-  const handlePDFUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  // Excel Processing Functions
+  const handleExcelUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file && file.type === 'application/pdf') {
-      setPdfFile(file);
-      setPdfStatus('idle');
+    if (file && (file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+                 file.type === 'application/vnd.ms-excel' ||
+                 file.name.endsWith('.xlsx') ||
+                 file.name.endsWith('.xls'))) {
+      setExcelFile(file);
+      setExcelStatus('idle');
       setExtractedData([]);
     } else if (file) {
-      alert('Please select a valid PDF file');
+      alert('Please select a valid Excel file (.xlsx or .xls)');
     }
   };
 
-  const processPDFToExcel = async () => {
-    if (!pdfFile) {
-      alert('Please select a PDF file first');
+  const processExcelImport = async () => {
+    if (!excelFile) {
+      alert('Please select an Excel file first');
       return;
     }
 
-    setIsProcessingPDF(true);
-    setPdfStatus('processing');
+    setIsProcessingExcel(true);
+    setExcelStatus('processing');
     setExtractedData([]); // Clear previous data
 
     try {
-      console.log('Processing PDF file:', pdfFile.name, 'Size:', pdfFile.size, 'bytes');
+      console.log('Processing Excel file:', excelFile.name, 'Size:', excelFile.size, 'bytes');
 
-      // Extract text from PDF
-      const text = await extractTextFromPDF(pdfFile);
-      console.log('Extracted text length:', text.length);
-      console.log('Text sample (first 300 chars):', text.substring(0, 300));
+      // Read Excel file
+      const data = await readExcelFile(excelFile);
+      console.log('Excel data read:', data.length, 'rows');
+      console.log('Sample Excel data:', data.slice(0, 3));
 
-      // Parse data from text
-      const parsedData = parseDataFromText(text);
+      // Parse data from Excel
+      const parsedData = parseExcelData(data);
       console.log('Parsed data rows:', parsedData.length);
       console.log('Sample parsed data:', parsedData.slice(0, 3));
 
       if (parsedData.length === 0) {
-        throw new Error('No data found in PDF. The PDF might be image-based, encrypted, or use an unsupported format.');
+        throw new Error('No data found in Excel file. Please check the file format and ensure it contains valid data.');
       }
 
       setExtractedData(parsedData);
-      setPdfStatus('success');
+      setExcelStatus('success');
 
-      // Create and download Excel file
-      console.log('Creating Excel file with data:', parsedData);
-      createExcelFromPDFData(parsedData);
+      console.log('Excel import successful, extracted', parsedData.length, 'rows');
 
     } catch (error) {
-      console.error('PDF processing error:', error);
-      setPdfStatus('error');
+      console.error('Excel processing error:', error);
+      setExcelStatus('error');
 
-      let errorMessage = 'Error processing PDF: ' + (error as Error).message;
+      let errorMessage = 'Error processing Excel file: ' + (error as Error).message;
       errorMessage += '\n\nTroubleshooting tips:';
-      errorMessage += '\n• Ensure the PDF contains text (not just images)';
-      errorMessage += '\n• Try a PDF with tabular data or transaction records';
-      errorMessage += '\n• Check that the PDF is not password protected';
+      errorMessage += '\n• Ensure the Excel file has column headers';
+      errorMessage += '\n• Check that dates are in a recognizable format';
+      errorMessage += '\n• Verify that amounts are numeric values';
+      errorMessage += '\n• Make sure the file is not password protected';
 
       alert(errorMessage);
     } finally {
-      setIsProcessingPDF(false);
+      setIsProcessingExcel(false);
     }
   };
 
