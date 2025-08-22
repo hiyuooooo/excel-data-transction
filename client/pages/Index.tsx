@@ -232,7 +232,7 @@ export default function Index() {
                 onClick={() => setActiveTab("import")}
               >
                 <Upload className="w-5 h-5 mr-2" />
-                Import PDF
+                Import Excel
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
