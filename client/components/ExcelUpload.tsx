@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import * as XLSX from 'xlsx';
+import { extractCustomerName } from '@/lib/customer-name-extractor';
 
 interface ExcelUploadProps {
   onTransactionsImported: (transactions: any[]) => void;
@@ -227,8 +228,11 @@ export default function ExcelUpload({ onTransactionsImported }: ExcelUploadProps
     // Extract description
     const description = getValue(columnMap.description) || 'Transaction';
 
-    // Extract depositor
-    const depositor = getValue(columnMap.depositor) || 'Unknown Customer';
+    // Extract depositor (try from column first, then extract from description)
+    let depositor = getValue(columnMap.depositor);
+    if (!depositor || depositor === 'Unknown Customer' || depositor.trim().length === 0) {
+      depositor = extractCustomerName(description);
+    }
 
     // Extract amounts
     let deposits = 0;
@@ -269,7 +273,7 @@ export default function ExcelUpload({ onTransactionsImported }: ExcelUploadProps
       id,
       date,
       particulars: description.substring(0, 100), // Limit length
-      depositor,
+      depositor: depositor || 'Unknown Customer',
       deposits,
       withdrawals,
       balance,
