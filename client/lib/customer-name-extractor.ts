@@ -15,31 +15,50 @@ export function extractCustomerName(transactionDescription: string): string {
     return cleanCustomerName(simpleTransferMatch[1]);
   }
 
-  // Pattern 2: MPAY/UPI patterns like "MPAYUPITRTR545721108548SURESH LALSBINXXX18"
+  // Pattern 2: Enhanced MPAY/UPI patterns 
   if (description.includes('MPAY') || description.includes('UPI')) {
-    // Look for name patterns within MPAY strings
-    const mpayMatch = description.match(/MPAY(?:UPI)?TR[TR]*\d+([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|XXX)/i);
-    if (mpayMatch) {
-      return cleanCustomerName(mpayMatch[1]);
+    // Handle modern MPAY format: "MPAYUPITRTR51828041 1 171SANJAY SINGH DUBINXX"
+    // Look for name after transaction codes and numbers
+    const modernMpayMatch = description.match(/MPAY(?:UPI)?(?:TR|TRTR)\d+\s*\d*\s*\d*\s*([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|DUBINXX|[A-Z]{2,4}XX)/i);
+    if (modernMpayMatch) {
+      const extractedName = modernMpayMatch[1].trim();
+      if (isValidName(extractedName)) {
+        return cleanCustomerName(extractedName);
+      }
     }
 
-    // Alternative MPAY pattern
-    const mpayMatch2 = description.match(/MPAY.*?([A-Z][A-Z\s]{2,25}?)(?:[A-Z]{3,4}XXX|\d|$)/i);
-    if (mpayMatch2) {
-      return cleanCustomerName(mpayMatch2[1]);
+    // Handle classic MPAY format: "MPAYUPITRTR545721108548SURESH LALSBINXXX18"
+    const classicMpayMatch = description.match(/MPAY(?:UPI)?TR[TR]*\d+([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|XXX)/i);
+    if (classicMpayMatch) {
+      const extractedName = classicMpayMatch[1].trim();
+      if (isValidName(extractedName)) {
+        return cleanCustomerName(extractedName);
+      }
+    }
+
+    // Alternative MPAY pattern with more flexible matching
+    const flexibleMpayMatch = description.match(/MPAY.*?\d+\s+([A-Z][A-Z\s]{3,25}?)(?:[A-Z]{3,4}XX|\d|$)/i);
+    if (flexibleMpayMatch) {
+      const extractedName = flexibleMpayMatch[1].trim();
+      if (isValidName(extractedName)) {
+        return cleanCustomerName(extractedName);
+      }
     }
 
     // UPI pattern with name
-    const upiMatch = description.match(/UPI.*?([A-Z][A-Z\s]{2,25}?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|XXX)/i);
+    const upiMatch = description.match(/UPI.*?\d+\s*([A-Z][A-Z\s]{3,25}?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|XXX)/i);
     if (upiMatch) {
-      return cleanCustomerName(upiMatch[1]);
+      const extractedName = upiMatch[1].trim();
+      if (isValidName(extractedName)) {
+        return cleanCustomerName(extractedName);
+      }
     }
   }
 
   // Pattern 3: NEFT/RTGS patterns
   if (description.includes('NEFT') || description.includes('RTGS')) {
-    const neftMatch = description.match(/(?:NEFT|RTGS).*?([A-Z][A-Z\s]{2,25})/i);
-    if (neftMatch) {
+    const neftMatch = description.match(/(?:NEFT|RTGS).*?([A-Z][A-Z\s]{3,25})/i);
+    if (neftMatch && isValidName(neftMatch[1])) {
       return cleanCustomerName(neftMatch[1]);
     }
   }
@@ -60,16 +79,10 @@ export function extractCustomerName(transactionDescription: string): string {
     }
   }
 
-  // Pattern 5: Extract any capitalized name sequence (2-4 words)
-  const nameMatch = description.match(/\b([A-Z][A-Z\s]{2,25}?)\b(?=\s|$)/);
-  if (nameMatch && isValidName(nameMatch[1])) {
-    return cleanCustomerName(nameMatch[1]);
-  }
-
-  // Pattern 6: Look for names after common keywords
+  // Pattern 5: Look for names after common keywords
   const keywordPatterns = [
-    /(?:from|to|by)\s+([A-Z][A-Z\s]{2,25})/i,
-    /(?:dr|cr)\s+([A-Z][A-Z\s]{2,25})/i
+    /(?:from|to|by)\s+([A-Z][A-Z\s]{3,25})/i,
+    /(?:dr|cr)\s+([A-Z][A-Z\s]{3,25})/i
   ];
 
   for (const pattern of keywordPatterns) {
@@ -77,6 +90,13 @@ export function extractCustomerName(transactionDescription: string): string {
     if (match && isValidName(match[1])) {
       return cleanCustomerName(match[1]);
     }
+  }
+
+  // Pattern 6: Extract any capitalized name sequence (as last resort)
+  // This should only catch genuine names, not transaction codes
+  const nameMatch = description.match(/\b([A-Z][A-Z\s]{3,25}?)\b/);
+  if (nameMatch && isValidName(nameMatch[1])) {
+    return cleanCustomerName(nameMatch[1]);
   }
 
   // If no pattern matches, return a meaningful fallback
@@ -95,8 +115,8 @@ function cleanCustomerName(name: string): string {
 function isValidName(name: string): boolean {
   const trimmedName = name.trim();
   
-  // Must have at least 2 characters
-  if (trimmedName.length < 2) return false;
+  // Must have at least 3 characters (increased from 2)
+  if (trimmedName.length < 3) return false;
   
   // Must contain at least one letter
   if (!/[A-Za-z]/.test(trimmedName)) return false;
@@ -104,14 +124,37 @@ function isValidName(name: string): boolean {
   // Should not be all numbers
   if (/^\d+$/.test(trimmedName)) return false;
   
-  // Should not contain only common transaction terms
+  // Reject common transaction codes and terms
   const invalidTerms = [
     'TRANSFER', 'TRANSACTION', 'PAYMENT', 'CHARGE', 'FEE', 'BALANCE',
     'DEBIT', 'CREDIT', 'WITHDRAWAL', 'DEPOSIT', 'ATM', 'CARD',
-    'BANK', 'ACCOUNT', 'SERVICE', 'REVERSAL', 'REFUND'
+    'BANK', 'ACCOUNT', 'SERVICE', 'REVERSAL', 'REFUND',
+    'UPITRTR', 'MPAYUPI', 'TRTR', 'IMPS', 'RTGS', 'NEFT',
+    'UPI', 'MPAY', 'REF', 'TXN', 'SBIN', 'PUNB', 'BARB',
+    'JIOPXXX', 'UCBA', 'IBKL', 'HDFC', 'ICIC', 'AXIS',
+    'XXX', 'DUBINXX', 'OD', 'AC', 'CHRG'
   ];
   
-  if (invalidTerms.some(term => trimmedName.toUpperCase().includes(term))) {
+  const upperName = trimmedName.toUpperCase();
+  if (invalidTerms.some(term => upperName.includes(term))) {
+    return false;
+  }
+  
+  // Reject if it looks like a transaction code (all caps, contains numbers mixed with letters)
+  if (/^[A-Z]{3,}$/.test(trimmedName) && trimmedName.length <= 8) {
+    return false;
+  }
+  
+  // Reject sequences that are mostly numbers with few letters
+  const letterCount = (trimmedName.match(/[A-Za-z]/g) || []).length;
+  const numberCount = (trimmedName.match(/\d/g) || []).length;
+  if (numberCount > letterCount) {
+    return false;
+  }
+  
+  // Must have at least 2 words for a proper name (first name + last name)
+  const words = trimmedName.split(/\s+/).filter(word => word.length > 0);
+  if (words.length < 2) {
     return false;
   }
   
