@@ -18,8 +18,8 @@ export function extractCustomerName(transactionDescription: string): string {
   // Pattern 2: Enhanced MPAY/UPI patterns with greedy matching
   if (description.includes('MPAY') || description.includes('UPI')) {
     // Primary MPAY pattern: MPAYUPITRTR[numbers with spaces][CUSTOMER NAME][BANK_CODE]
-    // Examples: "MPAYUPITRTR51828041 1 171SANJAY SINGH DUBINXX" 
-    const mpayPrimaryMatch = description.match(/MPAY(?:UPI)?(?:TR|TRTR)([\d\s]+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|YESB|KKBK|UBIN|CNRB|IOBA|ALLA|CBIN|CORP|IDIB|INDB|MAHB|ORBC|PSIB|RATN|SIBL|SRCB|SYNC|TMBL|VIJB|BKDN|BKID|CSBK|ESAF|FSFB|NKGS|SBLS|UTIB|KVBL|RZBX|DUBINXX|AUBINXX|[A-Z]{2,6}XX|XXX)(?:\s|$)/i);
+    // Examples: "MPAYUPITRTR51828041 1 171SANJAY SINGH DUBINXX"
+    const mpayPrimaryMatch = description.match(/MPAYUPITRTR([\d\s]+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|YESB|KKBK|UBIN|CNRB|IOBA|ALLA|CBIN|CORP|IDIB|INDB|MAHB|ORBC|PSIB|RATN|SIBL|SRCB|SYNC|TMBL|VIJB|BKDN|BKID|CSBK|ESAF|FSFB|NKGS|SBLS|UTIB|KVBL|RZBX|DUBINXX|AUBINXX|[A-Z]{2,6}XX|XXX)(?:\s|$)/i);
     if (mpayPrimaryMatch) {
       const extractedName = mpayPrimaryMatch[2].trim();
       if (isValidName(extractedName)) {
@@ -29,7 +29,7 @@ export function extractCustomerName(transactionDescription: string): string {
 
     // Secondary MPAY pattern: MPAYUPITRTR[numbers directly attached][CUSTOMER NAME][BANK_CODE]
     // Use greedy matching to get full names
-    const mpaySecondaryMatch = description.match(/MPAY(?:UPI)?(?:TR|TRTR)(\d+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|YESB|KKBK|UBIN|CNRB|IOBA|ALLA|CBIN|CORP|IDIB|INDB|MAHB|ORBC|PSIB|RATN|SIBL|SRCB|SYNC|TMBL|VIJB|BKDN|BKID|CSBK|ESAF|FSFB|NKGS|SBLS|UTIB|KVBL|RZBX|AUBINXX|XXX)(?:\s|$)/i);
+    const mpaySecondaryMatch = description.match(/MPAYUPITRTR(\d+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|HDFC|ICIC|AXIS|YESB|KKBK|UBIN|CNRB|IOBA|ALLA|CBIN|CORP|IDIB|INDB|MAHB|ORBC|PSIB|RATN|SIBL|SRCB|SYNC|TMBL|VIJB|BKDN|BKID|CSBK|ESAF|FSFB|NKGS|SBLS|UTIB|KVBL|RZBX|AUBINXX|XXX)(?:\s|$)/i);
     if (mpaySecondaryMatch) {
       const extractedName = mpaySecondaryMatch[2].trim();
       if (isValidName(extractedName)) {
@@ -38,7 +38,7 @@ export function extractCustomerName(transactionDescription: string): string {
     }
 
     // Flexible MPAY pattern for cases where bank codes might be missing or unknown
-    const mpayFlexibleMatch = description.match(/MPAY(?:UPI)?(?:TR|TRTR)\d+\s*([A-Z][A-Z\s]{2,40})/i);
+    const mpayFlexibleMatch = description.match(/MPAYUPITRTR\d+\s*([A-Z][A-Z\s]{2,40})/i);
     if (mpayFlexibleMatch) {
       const candidateName = mpayFlexibleMatch[1].trim();
       // Remove known bank codes and numbers from the end
