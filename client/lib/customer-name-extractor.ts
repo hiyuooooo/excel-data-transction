@@ -96,7 +96,8 @@ export function extractCustomerName(transactionDescription: string): string {
   }
 
   // Pattern 6: Extract any capitalized name sequence (more flexible)
-  const nameMatch = description.match(/\b([A-Z][A-Z\s]{2,40}?)\b/);
+  // But exclude transaction codes at the beginning
+  const nameMatch = description.match(/(?!MPAY)\b([A-Z][A-Z\s]{2,40}?)\b/);
   if (nameMatch && isValidName(nameMatch[1])) {
     return cleanCustomerName(nameMatch[1]);
   }
@@ -132,7 +133,7 @@ function isValidName(name: string): boolean {
     'TRANSFER', 'TRANSACTION', 'PAYMENT', 'CHARGE', 'FEE', 'BALANCE',
     'DEBIT', 'CREDIT', 'WITHDRAWAL', 'DEPOSIT', 'ATM', 'CARD',
     'BANK', 'ACCOUNT', 'SERVICE', 'REVERSAL', 'REFUND',
-    'UPITRTR', 'MPAYUPI', 'TRTR', 'IMPS', 'RTGS', 'NEFT',
+    'UPITRTR', 'MPAYUPI', 'MPAYUPITRT', 'MPAYUPITRTR', 'TRTR', 'IMPS', 'RTGS', 'NEFT',
     'UPI', 'MPAY', 'REF', 'TXN', 'SBIN', 'PUNB', 'BARB',
     'JIOPXXX', 'UCBA', 'IBKL', 'HDFC', 'ICIC', 'AXIS',
     'XXX', 'DUBINXX', 'AUBINXX', 'OD', 'AC', 'CHRG'
