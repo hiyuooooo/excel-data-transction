@@ -143,6 +143,11 @@ function isValidName(name: string): boolean {
   if (invalidTerms.some(term => upperName.includes(term))) {
     return false;
   }
+
+  // Additional check: reject if it looks like part of a transaction code
+  if (upperName.includes('MPAY') || upperName.includes('TRTR') || upperName.includes('UPITRT')) {
+    return false;
+  }
   
   // Reject if it looks like a transaction code (all caps, contains numbers mixed with letters)
   if (/^[A-Z]{3,}$/.test(trimmedName) && trimmedName.length <= 8) {
