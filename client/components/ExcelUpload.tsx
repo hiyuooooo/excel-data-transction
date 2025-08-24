@@ -158,8 +158,11 @@ export default function ExcelUpload({ onTransactionsImported }: ExcelUploadProps
       try {
         const transaction = parseTransactionRow(row, columnMap, i);
         if (transaction) {
-          transaction.id = Date.now() + i;
-          transactions.push(transaction);
+          const transactionWithId = {
+            ...transaction,
+            id: Date.now() + i
+          };
+          transactions.push(transactionWithId);
         }
       } catch (error) {
         console.warn('Failed to parse row', i, ':', row, error);
