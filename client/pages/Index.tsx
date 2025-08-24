@@ -179,8 +179,7 @@ export default function Index() {
   const [customers, setCustomers] = useState(sampleCustomers);
   const [activeTab, setActiveTab] = useState("transactions");
   const [importDialogOpen, setImportDialogOpen] = useState(false);
-  const [importType, setImportType] = useState<'pdf' | 'excel'>('pdf');
-
+  const [importType, setImportType] = useState<"pdf" | "excel">("pdf");
 
   const handleExportTransactions = () => {
     exportToExcel(transactions, "all_transactions");
@@ -195,20 +194,22 @@ export default function Index() {
   };
 
   const handleTransactionsImported = (importedTransactions: any[]) => {
-    console.log('Importing transactions:', importedTransactions);
+    console.log("Importing transactions:", importedTransactions);
 
     // Merge with existing transactions
     const newTransactions = [...transactions, ...importedTransactions];
 
     // Sort by date
-    newTransactions.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    newTransactions.sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+    );
 
     setTransactions(newTransactions);
 
     // Update customers based on new transactions
     const customerMap = new Map();
 
-    newTransactions.forEach(transaction => {
+    newTransactions.forEach((transaction) => {
       if (transaction.deposits > 0) {
         const existing = customerMap.get(transaction.depositor) || {
           id: Date.now() + Math.random(),
@@ -216,7 +217,7 @@ export default function Index() {
           totalDeposits: 0,
           transactionCount: 0,
           lastTransaction: transaction.date,
-          isActive: true
+          isActive: true,
         };
 
         existing.totalDeposits += transaction.deposits;
@@ -234,11 +235,10 @@ export default function Index() {
     alert(`Successfully imported ${importedTransactions.length} transactions!`);
   };
 
-  const handleImportClick = (type: 'pdf' | 'excel') => {
+  const handleImportClick = (type: "pdf" | "excel") => {
     setImportType(type);
     setImportDialogOpen(true);
   };
-
 
   const handleDeleteAllTransactions = () => {
     const confirmDelete = window.confirm(
@@ -292,11 +292,11 @@ export default function Index() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
-                  <DropdownMenuItem onClick={() => handleImportClick('pdf')}>
+                  <DropdownMenuItem onClick={() => handleImportClick("pdf")}>
                     <FileText className="w-4 h-4 mr-2" />
                     Import PDF
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleImportClick('excel')}>
+                  <DropdownMenuItem onClick={() => handleImportClick("excel")}>
                     <FileSpreadsheet className="w-4 h-4 mr-2" />
                     Import Excel
                   </DropdownMenuItem>
@@ -479,17 +479,21 @@ export default function Index() {
           <DialogContent className="max-w-2xl">
             <DialogHeader>
               <DialogTitle>
-                Import {importType === 'pdf' ? 'PDF' : 'Excel'} Data
+                Import {importType === "pdf" ? "PDF" : "Excel"} Data
               </DialogTitle>
               <DialogDescription>
-                Upload your {importType === 'pdf' ? 'PDF statement' : 'Excel file'} to import transaction data automatically.
+                Upload your{" "}
+                {importType === "pdf" ? "PDF statement" : "Excel file"} to
+                import transaction data automatically.
               </DialogDescription>
             </DialogHeader>
 
-            {importType === 'pdf' ? (
+            {importType === "pdf" ? (
               <PDFUpload onTransactionsImported={handleTransactionsImported} />
             ) : (
-              <ExcelUpload onTransactionsImported={handleTransactionsImported} />
+              <ExcelUpload
+                onTransactionsImported={handleTransactionsImported}
+              />
             )}
           </DialogContent>
         </Dialog>
