@@ -6,12 +6,14 @@ import { Upload, FileSpreadsheet, CheckCircle, AlertCircle, Loader2 } from 'luci
 import { Badge } from '@/components/ui/badge';
 import * as XLSX from 'xlsx';
 import { extractCustomerName } from '@/lib/customer-name-extractor';
+import { customerMatcher } from '@/lib/customer-matcher';
 
 interface ExcelUploadProps {
   onTransactionsImported: (transactions: any[]) => void;
+  customers?: any[];
 }
 
-export default function ExcelUpload({ onTransactionsImported }: ExcelUploadProps) {
+export default function ExcelUpload({ onTransactionsImported, customers = [] }: ExcelUploadProps) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'processing' | 'success' | 'error'>('idle');
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -232,6 +234,12 @@ export default function ExcelUpload({ onTransactionsImported }: ExcelUploadProps
     let depositor = getValue(columnMap.depositor);
     if (!depositor || depositor === 'Unknown Customer' || depositor.trim().length === 0) {
       depositor = extractCustomerName(description);
+
+      // Use customer matcher to expand partial names
+      if (customers.length > 0) {
+        customerMatcher.updateCustomers(customers);
+        depositor = customerMatcher.expandPartialName(depositor);
+      }
     }
 
     // Extract amounts
