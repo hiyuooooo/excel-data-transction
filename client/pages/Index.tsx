@@ -31,6 +31,7 @@ import CustomerTab from "@/components/CustomerTab";
 import FinalTab from "@/components/FinalTab";
 import ExcelUpload from "@/components/ExcelUpload";
 import { updateTransactionWithCustomerName } from "@/lib/customer-name-extractor";
+import { customerMatcher } from "@/lib/customer-matcher";
 import {
   exportToExcel,
   exportMonthlySummaryToExcel,
@@ -289,8 +290,25 @@ export default function Index() {
               <TabsContent value="import" className="mt-0">
                 <ExcelUpload
                   onTransactionsImported={(newTransactions) => {
-                    // Update depositor field with extracted customer names
-                    const updatedTransactions = newTransactions.map(updateTransactionWithCustomerName);
+                    // Update depositor field with extracted and expanded customer names
+                    const updatedTransactions = newTransactions.map(transaction =>
+                      updateTransactionWithCustomerName(transaction, customers)
+                    );
+
+                    // Update customer database with new transactions
+                    updatedTransactions.forEach(transaction => {
+                      if (transaction.depositor && transaction.depositor !== 'Unknown Customer') {
+                        customerMatcher.updateCustomerStats(
+                          transaction.depositor,
+                          transaction.deposits || 0,
+                          transaction.date,
+                          (transaction.deposits || 0) > 0
+                        );
+                      }
+                    });
+
+                    // Update customers state with new/updated customers
+                    setCustomers(customerMatcher.getAllCustomers());
                     setTransactions([...transactions, ...updatedTransactions]);
                     setActiveTab("transactions");
                   }}
