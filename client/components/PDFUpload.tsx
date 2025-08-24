@@ -190,8 +190,11 @@ export default function PDFUpload({ onTransactionsImported }: PDFUploadProps) {
         try {
           const transaction = parseTransactionLine(line, lines, i);
           if (transaction) {
-            transaction.id = transactionId++;
-            transactions.push(transaction);
+            const transactionWithId = {
+              ...transaction,
+              id: transactionId++
+            };
+            transactions.push(transactionWithId);
             console.log('Parsed transaction:', transaction);
           }
         } catch (error) {
