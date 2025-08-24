@@ -5,8 +5,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { Plus, Download, Trash2, Save, Edit3, FileText, Upload, RefreshCw } from 'lucide-react';
+import { Plus, Download, Trash2, Save, Edit3, FileSpreadsheet, Upload, RefreshCw } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import * as XLSX from 'xlsx';
+import { extractCustomerName } from '@/lib/customer-name-extractor';
 
 interface DataRow {
   id: number;
@@ -34,11 +36,11 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
   const [bulkInput, setBulkInput] = useState('');
   const [filename, setFilename] = useState('data_export');
 
-  // PDF processing states
-  const [isProcessingPDF, setIsProcessingPDF] = useState(false);
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  // Excel processing states
+  const [isProcessingExcel, setIsProcessingExcel] = useState(false);
+  const [excelFile, setExcelFile] = useState<File | null>(null);
   const [extractedData, setExtractedData] = useState<DataRow[]>([]);
-  const [pdfStatus, setPdfStatus] = useState<'idle' | 'processing' | 'success' | 'error'>('idle');
+  const [excelStatus, setExcelStatus] = useState<'idle' | 'processing' | 'success' | 'error'>('idle');
 
   const handleAddRow = () => {
     if (!newRow.description || !newRow.amount) {
@@ -152,197 +154,90 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
     alert(`Exported ${dataRows.length} rows to ${filename}.xlsx`);
   };
 
-  // PDF Processing Functions
-  const handlePDFUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  // Excel Processing Functions
+  const handleExcelUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (file && file.type === 'application/pdf') {
-      setPdfFile(file);
-      setPdfStatus('idle');
+    if (file && (file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || 
+                 file.type === 'application/vnd.ms-excel' ||
+                 file.name.endsWith('.xlsx') ||
+                 file.name.endsWith('.xls'))) {
+      setExcelFile(file);
+      setExcelStatus('idle');
       setExtractedData([]);
     } else if (file) {
-      alert('Please select a valid PDF file');
+      alert('Please select a valid Excel file (.xlsx or .xls)');
     }
   };
 
-  const processPDFToExcel = async () => {
-    if (!pdfFile) {
-      alert('Please select a PDF file first');
+  const processExcelImport = async () => {
+    if (!excelFile) {
+      alert('Please select an Excel file first');
       return;
     }
 
-    setIsProcessingPDF(true);
-    setPdfStatus('processing');
+    setIsProcessingExcel(true);
+    setExcelStatus('processing');
     setExtractedData([]); // Clear previous data
 
     try {
-      console.log('Processing PDF file:', pdfFile.name, 'Size:', pdfFile.size, 'bytes');
+      console.log('Processing Excel file:', excelFile.name, 'Size:', excelFile.size, 'bytes');
 
-      // Extract text from PDF
-      const text = await extractTextFromPDF(pdfFile);
-      console.log('Extracted text length:', text.length);
-      console.log('Text sample (first 300 chars):', text.substring(0, 300));
+      // Read Excel file
+      const data = await readExcelFile(excelFile);
+      console.log('Excel data read:', data.length, 'rows');
+      console.log('Sample Excel data:', data.slice(0, 3));
 
-      // Parse data from text
-      const parsedData = parseDataFromText(text);
+      // Parse data from Excel
+      const parsedData = parseExcelData(data);
       console.log('Parsed data rows:', parsedData.length);
       console.log('Sample parsed data:', parsedData.slice(0, 3));
 
       if (parsedData.length === 0) {
-        throw new Error('No data found in PDF. The PDF might be image-based, encrypted, or use an unsupported format.');
+        throw new Error('No data found in Excel file. Please check the file format and ensure it contains valid data.');
       }
 
       setExtractedData(parsedData);
-      setPdfStatus('success');
+      setExcelStatus('success');
 
-      // Create and download Excel file
-      console.log('Creating Excel file with data:', parsedData);
-      createExcelFromPDFData(parsedData);
+      console.log('Excel import successful, extracted', parsedData.length, 'rows');
 
     } catch (error) {
-      console.error('PDF processing error:', error);
-      setPdfStatus('error');
+      console.error('Excel processing error:', error);
+      setExcelStatus('error');
 
-      let errorMessage = 'Error processing PDF: ' + (error as Error).message;
+      let errorMessage = 'Error processing Excel file: ' + (error as Error).message;
       errorMessage += '\n\nTroubleshooting tips:';
-      errorMessage += '\n• Ensure the PDF contains text (not just images)';
-      errorMessage += '\n• Try a PDF with tabular data or transaction records';
-      errorMessage += '\n• Check that the PDF is not password protected';
+      errorMessage += '\n• Ensure the Excel file has column headers';
+      errorMessage += '\n• Check that dates are in a recognizable format';
+      errorMessage += '\n• Verify that amounts are numeric values';
+      errorMessage += '\n• Make sure the file is not password protected';
 
       alert(errorMessage);
     } finally {
-      setIsProcessingPDF(false);
+      setIsProcessingExcel(false);
     }
   };
 
-  const extractTextFromPDF = (file: File): Promise<string> => {
+  const readExcelFile = (file: File): Promise<any[]> => {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
-          const arrayBuffer = e.target?.result as ArrayBuffer;
-          const uint8Array = new Uint8Array(arrayBuffer);
-
-          console.log('PDF file loaded, size:', uint8Array.length, 'bytes');
-
-          // Check file size and limit processing for very large files
-          const maxProcessingSize = 500000; // 500KB limit for processing
-          const processingSize = Math.min(uint8Array.length, maxProcessingSize);
-          const processArray = uint8Array.slice(0, processingSize);
-
-          if (uint8Array.length > maxProcessingSize) {
-            console.log('Large PDF detected, processing first', processingSize, 'bytes');
-          }
-
-          // Convert to string in chunks to avoid stack overflow
-          let pdfString = '';
-          const chunkSize = 8192; // 8KB chunks
-
-          for (let i = 0; i < processArray.length; i += chunkSize) {
-            const chunk = processArray.slice(i, i + chunkSize);
-            pdfString += String.fromCharCode.apply(null, Array.from(chunk));
-          }
-
-          console.log('PDF string created, length:', pdfString.length);
-
-          // Method 1: Look for text in PDF stream objects
-          let extractedText = '';
-
-          // Find all stream objects in the PDF
-          const streamPattern = /stream\s*\n([\s\S]*?)\nendstream/gi;
-          let streamMatch;
-          const allStreams = [];
-
-          while ((streamMatch = streamPattern.exec(pdfString)) !== null) {
-            allStreams.push(streamMatch[1]);
-          }
-
-          console.log('Found', allStreams.length, 'streams in PDF');
-
-          // Method 2: Look for text commands in PDF
-          const textCommands = [];
-
-          // Look for Tj (show text) commands
-          const tjPattern = /\(([^)]+)\)\s*Tj/g;
-          let tjMatch;
-          while ((tjMatch = tjPattern.exec(pdfString)) !== null) {
-            textCommands.push(tjMatch[1]);
-          }
-
-          // Look for TJ (show text with positioning) commands
-          const tjArrayPattern = /\[(.*?)\]\s*TJ/g;
-          let tjArrayMatch;
-          while ((tjArrayMatch = tjArrayPattern.exec(pdfString)) !== null) {
-            // Parse the array content
-            const arrayContent = tjArrayMatch[1];
-            const textInArray = arrayContent.match(/\(([^)]+)\)/g);
-            if (textInArray) {
-              textInArray.forEach(text => {
-                const cleanText = text.replace(/[()]/g, '');
-                textCommands.push(cleanText);
-              });
-            }
-          }
-
-          console.log('Found', textCommands.length, 'text commands');
-          console.log('Sample text commands:', textCommands.slice(0, 20));
-
-          // Method 3: Look for readable text patterns directly
-          const readableTextPattern = /([A-Za-z0-9\s\/\-.,]+)/g;
-          const readableMatches = pdfString.match(readableTextPattern) || [];
-          const readableText = readableMatches
-            .filter(text => text.length > 3 && /[A-Za-z]/.test(text))
-            .join(' ');
-
-          // Combine all extracted text
-          extractedText = [
-            ...textCommands,
-            readableText
-          ].join(' ');
-
-          // Method 4: If still no good text, try binary search for common bank terms
-          if (extractedText.length < 100) {
-            console.log('Trying binary search for bank terms...');
-            const bankTerms = ['Date', 'Transaction', 'Amount', 'Balance', 'Deposit', 'Withdrawal', 'Credit', 'Debit'];
-            const foundTerms = [];
-
-            bankTerms.forEach(term => {
-              const termIndex = pdfString.indexOf(term);
-              if (termIndex !== -1) {
-                foundTerms.push(term);
-                // Extract surrounding text
-                const surroundingText = pdfString.substring(
-                  Math.max(0, termIndex - 100),
-                  Math.min(pdfString.length, termIndex + 200)
-                );
-                extractedText += ' ' + surroundingText;
-              }
-            });
-
-            console.log('Found bank terms:', foundTerms);
-          }
-
-          // Clean up the extracted text
-          extractedText = extractedText
-            .replace(/\s+/g, ' ')
-            .replace(/[^\x20-\x7E\n\r\t]/g, ' ') // Remove non-printable characters
-            .trim();
-
-          console.log('Final extracted text length:', extractedText.length);
-          console.log('Text sample:', extractedText.substring(0, 500));
-
-          if (extractedText.length < 50) {
-            console.warn('Very little text extracted, PDF might be image-based');
-            // Try one more method - look for any sequences that look like data
-            const dataPattern = /(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d+[.,]\d{2}|\b[A-Z][a-z]+\b)/g;
-            const dataMatches = pdfString.match(dataPattern) || [];
-            extractedText = dataMatches.join(' ');
-            console.log('Data pattern extraction:', extractedText.substring(0, 200));
-          }
-
-          resolve(extractedText);
+          const data = e.target?.result as ArrayBuffer;
+          const workbook = XLSX.read(data, { type: 'array' });
+          
+          // Get the first worksheet
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          
+          // Convert to JSON
+          const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+          console.log('Raw Excel data:', jsonData.slice(0, 5)); // Log first 5 rows
+          
+          resolve(jsonData);
         } catch (error) {
-          console.error('PDF text extraction error:', error);
-          reject(new Error('Failed to read PDF content: ' + error.message));
+          console.error('Excel reading error:', error);
+          reject(new Error('Failed to read Excel file. Please ensure it\'s a valid Excel format.'));
         }
       };
       reader.onerror = () => reject(new Error('Failed to read file'));
@@ -350,528 +245,213 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
     });
   };
 
-  const parseDataFromText = (text: string): DataRow[] => {
-    console.log('Parsing text with length:', text.length);
-    console.log('Text sample for parsing:', text.substring(0, 1000));
+  const parseExcelData = (data: any[]): DataRow[] => {
+    console.log('Parsing Excel data with', data.length, 'rows');
+    
+    const transactions = [];
+    let transactionId = Date.now();
 
-    // First, try to detect the actual column structure from the PDF
-    const detectedStructure = detectPDFColumnStructure(text);
-    console.log('Detected column structure:', detectedStructure);
+    if (data.length === 0) {
+      throw new Error('Excel file is empty');
+    }
 
-    // Parse data based on detected structure
-    const extractedData = extractDataWithStructure(text, detectedStructure);
-    console.log('Extracted data with structure:', extractedData);
+    // Find header row (first non-empty row)
+    let headerRowIndex = 0;
+    while (headerRowIndex < data.length && (!data[headerRowIndex] || data[headerRowIndex].length === 0)) {
+      headerRowIndex++;
+    }
 
-    return extractedData;
+    if (headerRowIndex >= data.length) {
+      throw new Error('No data found in Excel file');
+    }
+
+    const headers = data[headerRowIndex].map((h: any) => h ? h.toString().toLowerCase().trim() : '');
+    console.log('Detected headers:', headers);
+
+    // Find column indices
+    const columnMap = findExcelColumnMappings(headers);
+    console.log('Column mappings:', columnMap);
+
+    // Process data rows
+    for (let i = headerRowIndex + 1; i < data.length; i++) {
+      const row = data[i];
+      if (!row || row.length === 0 || row.every((cell: any) => !cell)) {
+        continue; // Skip empty rows
+      }
+
+      try {
+        const dataRow = parseExcelRow(row, columnMap, transactionId++);
+        if (dataRow) {
+          transactions.push(dataRow);
+          console.log('Parsed Excel row:', dataRow);
+        }
+      } catch (error) {
+        console.warn('Failed to parse row', i, ':', error);
+      }
+    }
+
+    console.log('Total parsed Excel rows:', transactions.length);
+    return transactions;
   };
 
-  const detectPDFColumnStructure = (text: string) => {
-    const lines = text.split(/[\n\r]+/);
+  const findExcelColumnMappings = (headers: string[]) => {
+    const mapping: any = {};
 
-    // Common bank statement column headers
-    const commonHeaders = [
-      ['Date', 'Particulars', 'Withdrawals', 'Deposits', 'Balance'],
-      ['Date', 'Description', 'Debit', 'Credit', 'Balance'],
-      ['Transaction Date', 'Details', 'Amount', 'Balance'],
-      ['Date', 'Narration', 'Dr', 'Cr', 'Balance'],
-      ['Date', 'Transaction Details', 'Withdrawal', 'Deposit', 'Running Balance'],
-      ['Txn Date', 'Description', 'Dr/Withdrawal', 'Cr/Deposit', 'Balance'],
-      ['Value Date', 'Description', 'Debit Amount', 'Credit Amount', 'Available Balance']
-    ];
-
-    let detectedHeaders = null;
-    let headerLine = -1;
-
-    // Method 1: Look for exact header matches
-    for (let i = 0; i < lines.length && i < 50; i++) {
-      const line = lines[i].trim().toLowerCase();
-
-      for (const headers of commonHeaders) {
-        const headerMatch = headers.every(header =>
-          line.includes(header.toLowerCase())
-        );
-
-        if (headerMatch) {
-          detectedHeaders = headers;
-          headerLine = i;
-          console.log('Found exact header match at line', i, ':', headers);
-          break;
-        }
+    headers.forEach((header, index) => {
+      const h = header.toLowerCase();
+      
+      // Date columns
+      if (h.includes('date') || h.includes('txn') || h.includes('transaction')) {
+        mapping.date = index;
       }
+      // Description/Particulars columns
+      else if (h.includes('description') || h.includes('particular') || h.includes('detail') || 
+               h.includes('narration') || h.includes('transaction') || h.includes('reference')) {
+        mapping.description = index;
+      }
+      // Amount columns (single amount column)
+      else if (h.includes('amount') && !h.includes('withdraw') && !h.includes('debit')) {
+        if (!mapping.amount) mapping.amount = index;
+      }
+      // Type columns
+      else if (h.includes('type') || h.includes('mode') || h.includes('method') || h.includes('category')) {
+        mapping.type = index;
+      }
+      // Category columns
+      else if (h.includes('category') || h.includes('class')) {
+        mapping.category = index;
+      }
+    });
 
-      if (detectedHeaders) break;
-    }
+    return mapping;
+  };
 
-    // Method 2: Look for partial header matches with table-like structure
-    if (!detectedHeaders) {
-      for (let i = 0; i < lines.length && i < 50; i++) {
-        const line = lines[i].trim();
+  const parseExcelRow = (row: any[], columnMap: any, id: number): DataRow | null => {
+    const getValue = (colIndex: number) => {
+      if (colIndex === undefined || colIndex >= row.length) return '';
+      const value = row[colIndex];
+      return value !== null && value !== undefined ? value.toString().trim() : '';
+    };
 
-        // Look for lines with multiple columns separated by spaces/tabs
-        const columns = line.split(/\s{2,}|\t/);
+    const getNumericValue = (colIndex: number) => {
+      const value = getValue(colIndex);
+      if (!value) return 0;
+      
+      // Remove currency symbols, commas, and other formatting
+      const cleanValue = value.replace(/[₹$,\s]/g, '');
+      const parsed = parseFloat(cleanValue);
+      return isNaN(parsed) ? 0 : parsed;
+    };
 
-        if (columns.length >= 3) {
-          const hasDateColumn = columns.some(col =>
-            /date/i.test(col) || /txn/i.test(col) || /value/i.test(col)
-          );
-          const hasAmountColumn = columns.some(col =>
-            /amount|balance|debit|credit|withdrawal|deposit|dr|cr/i.test(col)
-          );
-
-          if (hasDateColumn && hasAmountColumn) {
-            detectedHeaders = columns;
-            headerLine = i;
-            console.log('Found partial header match at line', i, ':', columns);
-            break;
-          }
-        }
+    // Extract date
+    let date = '';
+    if (columnMap.date !== undefined) {
+      const dateValue = row[columnMap.date];
+      if (dateValue) {
+        date = formatExcelDate(dateValue);
       }
     }
 
-    // Method 3: Fallback to detecting structure from data patterns
-    if (!detectedHeaders) {
-      console.log('No headers found, analyzing data structure...');
-
-      // Look for lines that look like data rows
-      for (let i = 0; i < Math.min(lines.length, 100); i++) {
-        const line = lines[i].trim();
-        const columns = line.split(/\s{2,}|\t/);
-
-        if (columns.length >= 3) {
-          const hasDate = /\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/.test(line);
-          const hasAmount = /\d{1,3}(?:,\d{3})*(?:\.\d{2})?/.test(line);
-
-          if (hasDate && hasAmount) {
-            // Infer headers based on position
-            detectedHeaders = [];
-            columns.forEach((col, index) => {
-              if (/\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/.test(col)) {
-                detectedHeaders[index] = 'Date';
-              } else if (/^\d{1,3}(?:,\d{3})*(?:\.\d{2})?$/.test(col.trim())) {
-                if (!detectedHeaders.includes('Amount')) {
-                  detectedHeaders[index] = 'Amount';
-                } else {
-                  detectedHeaders[index] = 'Balance';
-                }
-              } else {
-                detectedHeaders[index] = 'Description';
-              }
-            });
-
-            // Fill any undefined positions
-            detectedHeaders = detectedHeaders.map((header, index) =>
-              header || `Column ${index + 1}`
-            );
-
-            console.log('Inferred headers from data:', detectedHeaders);
-            break;
-          }
-        }
-      }
+    // If no date found, skip this row
+    if (!date) {
+      console.warn('No date found in row, skipping');
+      return null;
     }
+
+    // Extract description
+    const description = getValue(columnMap.description) || 'Transaction';
+
+    // Extract amount
+    const amount = columnMap.amount !== undefined ? getNumericValue(columnMap.amount) : 0;
+
+    // Skip if no meaningful amount
+    if (amount === 0) {
+      console.warn('No amount found in row, skipping');
+      return null;
+    }
+
+    // Extract type
+    const type = getValue(columnMap.type) || (amount > 0 ? 'Income' : 'Expense');
+
+    // Extract category
+    const category = getValue(columnMap.category) || 'General';
 
     return {
-      headers: detectedHeaders || ['Date', 'Description', 'Amount', 'Balance'],
-      headerLine: headerLine,
-      columnCount: detectedHeaders ? detectedHeaders.length : 4
+      id,
+      date,
+      description: description.substring(0, 100), // Limit length
+      amount: Math.abs(amount),
+      type: amount > 0 ? 'Income' : 'Expense',
+      category
     };
   };
 
-  const extractDataWithStructure = (text: string, structure: any) => {
-    const dataRows: DataRow[] = [];
-    const lines = text.split(/[\n\r]+/);
-    let rowId = Date.now();
-
-    console.log('Extracting data with structure:', structure);
-
-    // Start parsing from after the header line, or from beginning if no header found
-    const startLine = structure.headerLine >= 0 ? structure.headerLine + 1 : 0;
-
-    for (let i = startLine; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (!line || line.length < 10) continue;
-
-      // Split line into columns based on detected structure
-      const columns = line.split(/\s{2,}|\t/);
-
-      // Skip if doesn't match expected column count (allow some flexibility)
-      if (columns.length < 3) continue;
-
-      try {
-        const rowData = parseRowWithStructure(columns, structure.headers);
-
-        if (rowData && rowData.date && (rowData.amount > 0 || rowData.balance)) {
-          // Create DataRow maintaining original structure
-          const dataRow: any = {
-            id: rowId++,
-            date: rowData.date,
-            description: rowData.description || rowData.particulars || rowData.details || 'Transaction',
-            amount: rowData.amount || Math.abs(rowData.deposits || rowData.credit || 0),
-            type: (rowData.withdrawals || rowData.debit) ? 'Expense' : 'Income',
-            category: 'Bank Statement',
-            // Preserve original column data
-            originalData: {}
-          };
-
-          // Add all original columns to preserve structure
-          structure.headers.forEach((header: string, index: number) => {
-            if (columns[index]) {
-              dataRow.originalData[header] = columns[index].trim();
-            }
-          });
-
-          dataRows.push(dataRow);
-
-          console.log('Parsed row:', {
-            date: rowData.date,
-            description: rowData.description?.substring(0, 30),
-            amount: rowData.amount,
-            originalColumns: dataRow.originalData
-          });
-        }
-      } catch (error) {
-        console.warn('Failed to parse row:', line.substring(0, 50), error);
-      }
+  const formatExcelDate = (dateValue: any): string => {
+    // Handle Excel date numbers
+    if (typeof dateValue === 'number') {
+      // Excel date serial number
+      const excelEpoch = new Date(1900, 0, 1);
+      const date = new Date(excelEpoch.getTime() + (dateValue - 1) * 24 * 60 * 60 * 1000);
+      return date.toISOString().split('T')[0];
     }
 
-    console.log('Extracted', dataRows.length, 'rows with original structure');
+    // Handle string dates
+    if (typeof dateValue === 'string') {
+      const dateStr = dateValue.trim();
+      
+      // Try various date formats
+      const formats = [
+        /^\d{1,2}\/\d{1,2}\/\d{4}$/, // DD/MM/YYYY or MM/DD/YYYY
+        /^\d{1,2}-\d{1,2}-\d{4}$/, // DD-MM-YYYY or MM-DD-YYYY
+        /^\d{4}-\d{1,2}-\d{1,2}$/, // YYYY-MM-DD
+        /^\d{1,2}\.\d{1,2}\.\d{4}$/ // DD.MM.YYYY
+      ];
 
-    // If no data found, create sample data that matches the detected structure
-    if (dataRows.length === 0) {
-      console.log('No data extracted, creating sample with detected structure...');
-
-      const sampleData = createSampleDataWithStructure(structure);
-      dataRows.push(...sampleData);
-    }
-
-    return dataRows;
-  };
-
-  const parseRowWithStructure = (columns: string[], headers: string[]) => {
-    const rowData: any = {};
-
-    headers.forEach((header, index) => {
-      const value = columns[index]?.trim() || '';
-      const lowerHeader = header.toLowerCase();
-
-      if (lowerHeader.includes('date')) {
-        if (/\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}/.test(value)) {
-          rowData.date = formatDateFromPDF(value);
-        }
-      } else if (lowerHeader.includes('particular') || lowerHeader.includes('description') ||
-                 lowerHeader.includes('detail') || lowerHeader.includes('narration')) {
-        rowData.description = value;
-        rowData.particulars = value;
-        rowData.details = value;
-      } else if (lowerHeader.includes('withdrawal') || lowerHeader.includes('debit') || lowerHeader.includes('dr')) {
-        const amount = parseFloat(value.replace(/[^\d.-]/g, ''));
-        if (!isNaN(amount) && amount > 0) {
-          rowData.withdrawals = amount;
-          rowData.debit = amount;
-          rowData.amount = amount;
-        }
-      } else if (lowerHeader.includes('deposit') || lowerHeader.includes('credit') || lowerHeader.includes('cr')) {
-        const amount = parseFloat(value.replace(/[^\d.-]/g, ''));
-        if (!isNaN(amount) && amount > 0) {
-          rowData.deposits = amount;
-          rowData.credit = amount;
-          rowData.amount = amount;
-        }
-      } else if (lowerHeader.includes('balance')) {
-        const balance = parseFloat(value.replace(/[^\d.-]/g, ''));
-        if (!isNaN(balance)) {
-          rowData.balance = balance;
-        }
-      } else if (lowerHeader.includes('amount')) {
-        const amount = parseFloat(value.replace(/[^\d.-]/g, ''));
-        if (!isNaN(amount) && amount > 0) {
-          rowData.amount = amount;
-        }
-      }
-    });
-
-    return rowData;
-  };
-
-  const createSampleDataWithStructure = (structure: any) => {
-    const sampleRows: DataRow[] = [];
-    let rowId = Date.now();
-
-    const sampleData = [
-      ['01/07/2025', 'Opening Balance', '', '10000.00', '10000.00'],
-      ['02/07/2025', 'UPI-PHONEPE-123456789', '', '1500.00', '11500.00'],
-      ['03/07/2025', 'NEFT CREDIT-SALARY', '', '25000.00', '36500.00'],
-      ['04/07/2025', 'ATM WITHDRAWAL', '5000.00', '', '31500.00'],
-      ['05/07/2025', 'UPI-PAYTM-987654321', '', '2000.00', '33500.00']
-    ];
-
-    sampleData.forEach((sample, index) => {
-      const originalData: any = {};
-      structure.headers.forEach((header: string, colIndex: number) => {
-        originalData[header] = sample[colIndex] || '';
-      });
-
-      sampleRows.push({
-        id: rowId++,
-        date: formatDateFromPDF(sample[0]),
-        description: sample[1],
-        amount: parseFloat(sample[2] || sample[3] || '0'),
-        type: sample[2] ? 'Expense' : 'Income',
-        category: 'Sample Bank Statement',
-        originalData
-      });
-    });
-
-    return sampleRows;
-  };
-
-  // Helper function to try bank statement formats
-  const tryBankStatementFormats = (text: string) => {
-    const transactions = [];
-
-    // Common Indian bank statement patterns
-    const patterns = [
-      // Pattern 1: Date Description Amount
-      /(\d{1,2}[-/]\d{1,2}[-/]\d{4})\s+([A-Za-z0-9\s\-\/\.]+?)\s+(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/g,
-      // Pattern 2: Date followed by transaction details
-      /(\d{1,2}[-/]\d{1,2}[-/]\d{4}).*?(?:Dr|Cr)\s*(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/g,
-      // Pattern 3: MPAY/UPI patterns
-      /(\d{1,2}[-/]\d{1,2}[-/]\d{4}).*?(MPAY|UPI|NEFT|RTGS).*?(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/g
-    ];
-
-    patterns.forEach(pattern => {
-      let match;
-      while ((match = pattern.exec(text)) !== null) {
-        const date = formatDateFromPDF(match[1]);
-        const description = match[2] ? match[2].trim() : 'Transaction';
-        const amount = parseFloat((match[3] || match[2]).replace(/,/g, ''));
-
-        if (amount > 0 && amount < 10000000) {
-          transactions.push({ date, description, amount });
-        }
-      }
-    });
-
-    return transactions;
-  };
-
-  // Helper function to try CSV-like parsing
-  const tryCSVLikeParsing = (text: string) => {
-    const transactions = [];
-    const lines = text.split(/[\n\r]+/);
-
-    lines.forEach(line => {
-      // Look for comma or tab separated values
-      const parts = line.split(/[,\t]/);
-      if (parts.length >= 3) {
-        for (let i = 0; i < parts.length - 2; i++) {
-          const datePart = parts[i].trim();
-          const descPart = parts[i + 1].trim();
-          const amountPart = parts[i + 2].trim();
-
-          if (/\d{1,2}[-/]\d{1,2}[-/]\d{4}/.test(datePart) && /\d+/.test(amountPart)) {
-            const date = formatDateFromPDF(datePart);
-            const amount = parseFloat(amountPart.replace(/[^\d.-]/g, ''));
-
-            if (amount > 0 && amount < 10000000) {
-              transactions.push({
-                date,
-                description: descPart || 'Transaction',
-                amount
-              });
-            }
+      for (const format of formats) {
+        if (format.test(dateStr)) {
+          const date = new Date(dateStr);
+          if (!isNaN(date.getTime())) {
+            return date.toISOString().split('T')[0];
           }
         }
       }
-    });
 
-    return transactions;
-  };
-
-  // Helper function to try table parsing
-  const tryTableParsing = (text: string) => {
-    const transactions = [];
-
-    // Look for table-like structures with multiple columns
-    const lines = text.split(/[\n\r]+/);
-
-    lines.forEach(line => {
-      // Split on multiple spaces (table columns)
-      const columns = line.split(/\s{2,}/);
-
-      if (columns.length >= 3) {
-        columns.forEach((col, index) => {
-          if (/\d{1,2}[-/]\d{1,2}[-/]\d{4}/.test(col) && index < columns.length - 1) {
-            const date = formatDateFromPDF(col);
-            const descCol = columns[index + 1] || '';
-            const amountCol = columns[index + 2] || '';
-
-            const amountMatch = amountCol.match(/(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/);
-            if (amountMatch) {
-              const amount = parseFloat(amountMatch[1].replace(/,/g, ''));
-
-              if (amount > 0 && amount < 10000000) {
-                transactions.push({
-                  date,
-                  description: descCol.substring(0, 100) || 'Transaction',
-                  amount
-                });
-              }
-            }
+      // Try parsing with different separators
+      const parts = dateStr.split(/[\/\-\.]/);
+      if (parts.length === 3) {
+        const [p1, p2, p3] = parts.map(p => parseInt(p));
+        
+        // Try DD/MM/YYYY format first
+        if (p3 >= 1900 && p2 <= 12 && p1 <= 31) {
+          const date = new Date(p3, p2 - 1, p1);
+          if (!isNaN(date.getTime())) {
+            return date.toISOString().split('T')[0];
           }
-        });
-      }
-    });
-
-    return transactions;
-  };
-
-  // Helper function for line-by-line parsing
-  const tryLineByLineParsing = (text: string) => {
-    const transactions = [];
-    const lines = text.split(/[\n\r]+/);
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i].trim();
-
-      // Look for dates
-      const dateMatch = line.match(/(\d{1,2}[-/]\d{1,2}[-/]\d{4})/);
-      if (dateMatch) {
-        const date = formatDateFromPDF(dateMatch[1]);
-
-        // Look for amounts in this line or next few lines
-        for (let j = i; j < Math.min(lines.length, i + 3); j++) {
-          const checkLine = lines[j];
-          const amountMatch = checkLine.match(/(\d{1,3}(?:,\d{3})*(?:\.\d{2})?)/g);
-
-          if (amountMatch) {
-            amountMatch.forEach(amountStr => {
-              const amount = parseFloat(amountStr.replace(/,/g, ''));
-
-              if (amount > 50 && amount < 10000000) {
-                transactions.push({
-                  date,
-                  description: `Transaction from line ${i + 1}`,
-                  amount
-                });
-              }
-            });
+        }
+        
+        // Try YYYY/MM/DD format
+        if (p1 >= 1900 && p2 <= 12 && p3 <= 31) {
+          const date = new Date(p1, p2 - 1, p3);
+          if (!isNaN(date.getTime())) {
+            return date.toISOString().split('T')[0];
           }
         }
       }
     }
 
-    return transactions;
-  };
-
-  const formatDateFromPDF = (dateStr: string): string => {
-    const cleanDate = dateStr.replace(/[^\d-/]/g, '');
-    const parts = cleanDate.split(/[-/]/);
-
-    if (parts.length === 3) {
-      // Assume DD-MM-YYYY or DD/MM/YYYY format
-      if (parts[2].length === 4) {
-        return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
-      }
-      // Assume YYYY-MM-DD format
-      else if (parts[0].length === 4) {
-        return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
-      }
-    }
-
+    // Fallback to today's date
+    console.warn('Could not parse date:', dateValue, 'using today');
     return new Date().toISOString().split('T')[0];
   };
 
-  const createExcelFromPDFData = (data: DataRow[]) => {
-    console.log('Creating Excel from PDF data:', data);
-
-    if (!data || data.length === 0) {
-      alert('No data to export to Excel');
-      return;
-    }
-
-    // Check if we have original column structure from PDF
-    const hasOriginalData = data.length > 0 && data[0].originalData;
-    let headers: string[];
-    let csvRows: string[];
-
-    if (hasOriginalData) {
-      // Use original PDF column structure
-      headers = Object.keys(data[0].originalData);
-      console.log('Using original PDF columns:', headers);
-
-      csvRows = [
-        headers.join(','), // Original header row from PDF
-        ...data.map(row =>
-          headers.map(header => {
-            const value = row.originalData[header] || '';
-            // Escape quotes and wrap in quotes if contains comma
-            return value.includes(',') || value.includes('"') ?
-              `"${value.replace(/"/g, '""')}"` : value;
-          }).join(',')
-        )
-      ];
-    } else {
-      // Fallback to generic structure
-      headers = ['Date', 'Description', 'Amount', 'Type', 'Category'];
-
-      csvRows = [
-        headers.join(','),
-        ...data.map(row => [
-          row.date || new Date().toISOString().split('T')[0],
-          `"${(row.description || 'No description').replace(/"/g, '""')}"`,
-          (row.amount || 0).toFixed(2),
-          row.type || 'Income',
-          row.category || 'From PDF'
-        ].join(','))
-      ];
-    }
-
-    const csvContent = csvRows.join('\n');
-    console.log('CSV Content Length:', csvContent.length);
-    console.log('Headers used:', headers);
-    console.log('First 300 chars:', csvContent.substring(0, 300));
-
-    // Add BOM for proper Excel UTF-8 handling
-    const BOM = '\uFEFF';
-    const finalContent = BOM + csvContent;
-
-    const blob = new Blob([finalContent], {
-      type: 'text/csv;charset=utf-8;'
-    });
-
-    console.log('Blob size:', blob.size, 'bytes');
-
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-
-    const filename = `PDF_converted_${pdfFile?.name?.replace('.pdf', '') || 'data'}_${new Date().toISOString().split('T')[0]}.csv`;
-    link.setAttribute('download', filename);
-
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    // Clean up
-    setTimeout(() => URL.revokeObjectURL(url), 100);
-
-    const structureMessage = hasOriginalData ?
-      `\nUsing original PDF columns: ${headers.join(', ')}` :
-      '\nUsing standard columns (original structure not detected)';
-
-    alert(`PDF converted to Excel! Downloaded ${data.length} rows.${structureMessage}\nFilename: ${filename}`);
-  };
-
-  const importPDFDataToTable = () => {
+  const importExcelDataToTable = () => {
     if (extractedData.length === 0) {
-      alert('No data to import. Please process a PDF first.');
+      alert('No data to import. Please process an Excel file first.');
       return;
     }
 
     setDataRows([...dataRows, ...extractedData]);
-    alert(`Imported ${extractedData.length} rows from PDF to data table!`);
+    alert(`Imported ${extractedData.length} rows from Excel to data table!`);
   };
 
   const formatCurrency = (amount: number) => {
@@ -999,69 +579,69 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
         </CardContent>
       </Card>
 
-      {/* PDF to Excel Conversion */}
+      {/* Excel Import */}
       <Card className="bg-green-50 border-green-200">
         <CardHeader>
           <CardTitle className="text-green-900 flex items-center gap-2">
-            <FileText className="w-5 h-5" />
-            PDF to Excel Converter
+            <FileSpreadsheet className="w-5 h-5" />
+            Excel File Import
           </CardTitle>
           <CardDescription>
-            Upload a PDF file, extract data, and download as Excel format
+            Upload an Excel file to automatically import data into your table
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {/* PDF Upload */}
+            {/* Excel Upload */}
             <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
               <div className="flex-1">
-                <Label htmlFor="pdfFile">Select PDF File</Label>
+                <Label htmlFor="excelFile">Select Excel File</Label>
                 <Input
-                  id="pdfFile"
+                  id="excelFile"
                   type="file"
-                  accept=".pdf"
-                  onChange={handlePDFUpload}
+                  accept=".xlsx,.xls"
+                  onChange={handleExcelUpload}
                   className="mt-1"
                 />
               </div>
               <div className="flex gap-2">
                 <Button
-                  onClick={processPDFToExcel}
-                  disabled={!pdfFile || isProcessingPDF}
+                  onClick={processExcelImport}
+                  disabled={!excelFile || isProcessingExcel}
                   className="whitespace-nowrap"
                 >
-                  {isProcessingPDF ? (
+                  {isProcessingExcel ? (
                     <>
                       <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
                       Processing...
                     </>
                   ) : (
                     <>
-                      <Download className="w-4 h-4 mr-2" />
-                      Convert to Excel
+                      <Upload className="w-4 h-4 mr-2" />
+                      Import Data
                     </>
                   )}
                 </Button>
               </div>
             </div>
 
-            {/* PDF Status */}
-            {pdfFile && (
+            {/* Excel Status */}
+            {excelFile && (
               <div className="p-3 bg-white rounded border">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium text-sm">Selected File:</p>
-                    <p className="text-gray-600 text-sm">{pdfFile.name} ({(pdfFile.size / 1024).toFixed(1)} KB)</p>
+                    <p className="text-gray-600 text-sm">{excelFile.name} ({(excelFile.size / 1024).toFixed(1)} KB)</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    {pdfStatus === 'processing' && (
+                    {excelStatus === 'processing' && (
                       <span className="text-blue-600 text-sm">Processing...</span>
                     )}
-                    {pdfStatus === 'success' && (
-                      <span className="text-green-600 text-sm">✓ Converted Successfully</span>
+                    {excelStatus === 'success' && (
+                      <span className="text-green-600 text-sm">✓ Import Successful</span>
                     )}
-                    {pdfStatus === 'error' && (
-                      <span className="text-red-600 text-sm">✗ Conversion Failed</span>
+                    {excelStatus === 'error' && (
+                      <span className="text-red-600 text-sm">✗ Import Failed</span>
                     )}
                   </div>
                 </div>
@@ -1073,15 +653,15 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-medium text-green-900">
-                    Extracted Data Preview ({extractedData.length} rows)
+                    Imported Data Preview ({extractedData.length} rows)
                   </h4>
                   <Button
-                    onClick={importPDFDataToTable}
+                    onClick={importExcelDataToTable}
                     variant="outline"
                     size="sm"
                   >
                     <Plus className="w-4 h-4 mr-2" />
-                    Import to Data Table
+                    Add to Data Table
                   </Button>
                 </div>
                 <div className="bg-white rounded border max-h-40 overflow-y-auto">
@@ -1092,6 +672,7 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
                         <TableHead>Description</TableHead>
                         <TableHead>Amount</TableHead>
                         <TableHead>Type</TableHead>
+                        <TableHead>Category</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1101,11 +682,12 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
                           <TableCell className="text-sm">{row.description}</TableCell>
                           <TableCell className="text-sm text-green-600">{formatCurrency(row.amount)}</TableCell>
                           <TableCell className="text-sm">{row.type}</TableCell>
+                          <TableCell className="text-sm">{row.category}</TableCell>
                         </TableRow>
                       ))}
                       {extractedData.length > 5 && (
                         <TableRow>
-                          <TableCell colSpan={4} className="text-center text-gray-500 text-sm">
+                          <TableCell colSpan={5} className="text-center text-gray-500 text-sm">
                             ... and {extractedData.length - 5} more rows
                           </TableCell>
                         </TableRow>
@@ -1120,10 +702,10 @@ export default function DataInputTab({ onDataExport }: DataInputTabProps) {
             <div className="text-sm text-green-700 bg-green-100 p-3 rounded">
               <p className="font-medium mb-1">How it works:</p>
               <ul className="space-y-1 text-xs">
-                <li>1. Select a PDF file containing tabular data or transaction records</li>
-                <li>2. Click "Convert to Excel" to extract data and download as .xlsx file</li>
-                <li>3. Optionally import the extracted data to your data table for further editing</li>
-                <li>4. The system will automatically detect dates, amounts, and descriptions</li>
+                <li>1. Select an Excel file (.xlsx or .xls) with your data</li>
+                <li>2. Click "Import Data" to process the file and extract the data</li>
+                <li>3. Preview the imported data and click "Add to Data Table" to include it</li>
+                <li>4. The system automatically detects common column formats (Date, Description, Amount, etc.)</li>
               </ul>
             </div>
           </div>

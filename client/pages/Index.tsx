@@ -29,145 +29,25 @@ import MonthlySummaryTab from "@/components/MonthlySummaryTab";
 import DataInputTab from "@/components/DataInputTab";
 import CustomerTab from "@/components/CustomerTab";
 import FinalTab from "@/components/FinalTab";
+import ExcelUpload from "@/components/ExcelUpload";
+import { updateTransactionWithCustomerName } from "@/lib/customer-name-extractor";
+import { customerMatcher } from "@/lib/customer-matcher";
 import {
   exportToExcel,
   exportMonthlySummaryToExcel,
   exportCustomerSummaryToExcel,
 } from "@/lib/excel-export";
 
-// Sample transaction data from the PDF
-const sampleTransactions = [
-  {
-    id: 1,
-    date: "2025-04-01",
-    particulars: "UPI Transfer to SURESH LAL",
-    depositor: "SURESH LAL",
-    withdrawals: 0,
-    deposits: 5600,
-    balance: 15790.41,
-    type: "UPI",
-  },
-  {
-    id: 2,
-    date: "2025-04-02",
-    particulars: "UPI Transfer to GOVIND RAM",
-    depositor: "GOVIND RAM",
-    withdrawals: 0,
-    deposits: 15000,
-    balance: 30790.41,
-    type: "UPI",
-  },
-  {
-    id: 3,
-    date: "2025-04-02",
-    particulars: "UPI Transfer to GOVIND RAM",
-    depositor: "GOVIND RAM",
-    withdrawals: 0,
-    deposits: 12000,
-    balance: 42790.41,
-    type: "UPI",
-  },
-  {
-    id: 4,
-    date: "2025-04-02",
-    particulars: "Transfer - MBS MPAY Transaction",
-    depositor: "MBS MPAY",
-    withdrawals: 32000,
-    deposits: 0,
-    balance: 10790.41,
-    type: "TRANSFER",
-  },
-  {
-    id: 5,
-    date: "2025-04-04",
-    particulars: "UPI Transfer to KEDAR RAM",
-    depositor: "KEDAR RAM",
-    withdrawals: 0,
-    deposits: 4030,
-    balance: 14820.41,
-    type: "UPI",
-  },
-  {
-    id: 6,
-    date: "2025-04-04",
-    particulars: "UPI Transfer to HARISH RAM",
-    depositor: "HARISH RAM",
-    withdrawals: 0,
-    deposits: 2720,
-    balance: 17540.41,
-    type: "UPI",
-  },
-  {
-    id: 7,
-    date: "2025-04-05",
-    particulars: "UPI Transfer to GOPAL RAM",
-    depositor: "GOPAL RAM",
-    withdrawals: 0,
-    deposits: 2000,
-    balance: 19540.41,
-    type: "UPI",
-  },
-  {
-    id: 8,
-    date: "2025-04-06",
-    particulars: "Transfer - MBS MPAY Transaction",
-    depositor: "MBS MPAY",
-    withdrawals: 9000,
-    deposits: 0,
-    balance: 10540.41,
-    type: "TRANSFER",
-  },
-];
+// Empty transactions array for testing
+const sampleTransactions: any[] = [];
 
-// Sample customer data
-const sampleCustomers = [
-  {
-    id: 1,
-    name: "SURESH LAL",
-    totalDeposits: 5600,
-    transactionCount: 1,
-    lastTransaction: "2025-04-01",
-    isActive: true,
-  },
-  {
-    id: 2,
-    name: "GOVIND RAM",
-    totalDeposits: 67000,
-    transactionCount: 8,
-    lastTransaction: "2025-06-20",
-    isActive: true,
-  },
-  {
-    id: 3,
-    name: "KEDAR RAM",
-    totalDeposits: 4030,
-    transactionCount: 1,
-    lastTransaction: "2025-04-04",
-    isActive: true,
-  },
-  {
-    id: 4,
-    name: "HARISH RAM",
-    totalDeposits: 8700,
-    transactionCount: 2,
-    lastTransaction: "2025-06-28",
-    isActive: true,
-  },
-  {
-    id: 5,
-    name: "GOPAL RAM",
-    totalDeposits: 16000,
-    transactionCount: 2,
-    lastTransaction: "2025-04-13",
-    isActive: true,
-  },
-];
+// Empty customers array for testing
+const sampleCustomers: any[] = [];
 
 export default function Index() {
   const [transactions, setTransactions] = useState(sampleTransactions);
   const [customers, setCustomers] = useState(sampleCustomers);
   const [activeTab, setActiveTab] = useState("transactions");
-
 
   const handleExportTransactions = () => {
     exportToExcel(transactions, "all_transactions");
@@ -180,7 +60,6 @@ export default function Index() {
   const handleExportCustomerSummary = () => {
     exportCustomerSummaryToExcel(transactions, "customer_summary");
   };
-
 
   const handleDeleteAllTransactions = () => {
     const confirmDelete = window.confirm(
@@ -232,7 +111,7 @@ export default function Index() {
                 onClick={() => setActiveTab("import")}
               >
                 <Upload className="w-5 h-5 mr-2" />
-                Import PDF
+                Import Excel
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -350,7 +229,7 @@ export default function Index() {
             className="w-full"
           >
             <CardHeader>
-              <TabsList className="grid w-full grid-cols-5 h-12">
+              <TabsList className="grid w-full grid-cols-6 h-12">
                 <TabsTrigger value="transactions" className="text-base">
                   Transactions
                 </TabsTrigger>
@@ -365,6 +244,9 @@ export default function Index() {
                 </TabsTrigger>
                 <TabsTrigger value="datainput" className="text-base">
                   Data Input
+                </TabsTrigger>
+                <TabsTrigger value="import" className="text-base">
+                  Import Excel
                 </TabsTrigger>
               </TabsList>
             </CardHeader>
@@ -401,6 +283,41 @@ export default function Index() {
 
               <TabsContent value="datainput" className="mt-0">
                 <DataInputTab />
+              </TabsContent>
+
+              <TabsContent value="import" className="mt-0">
+                <ExcelUpload
+                  onTransactionsImported={(newTransactions) => {
+                    // Update depositor field with extracted and expanded customer names
+                    const updatedTransactions = newTransactions.map(
+                      (transaction) =>
+                        updateTransactionWithCustomerName(
+                          transaction,
+                          customers,
+                        ),
+                    );
+
+                    // Update customer database with new transactions
+                    updatedTransactions.forEach((transaction) => {
+                      if (
+                        transaction.depositor &&
+                        transaction.depositor !== "Unknown Customer"
+                      ) {
+                        customerMatcher.updateCustomerStats(
+                          transaction.depositor,
+                          transaction.deposits || 0,
+                          transaction.date,
+                          (transaction.deposits || 0) > 0,
+                        );
+                      }
+                    });
+
+                    // Update customers state with new/updated customers
+                    setCustomers(customerMatcher.getAllCustomers());
+                    setTransactions([...transactions, ...updatedTransactions]);
+                    setActiveTab("transactions");
+                  }}
+                />
               </TabsContent>
             </CardContent>
           </Tabs>
