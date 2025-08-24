@@ -231,9 +231,18 @@ export function extractUniqueCustomers(transactions: Array<{particulars: string,
 /**
  * Update transaction with extracted customer name
  */
-export function updateTransactionWithCustomerName(transaction: any): any {
+export function updateTransactionWithCustomerName(transaction: any, customers: any[] = []): any {
   if (!transaction.depositor || transaction.depositor === 'Unknown Customer') {
-    transaction.depositor = extractCustomerName(transaction.particulars || '');
+    const extractedName = extractCustomerName(transaction.particulars || '');
+
+    // Use customer matcher to expand partial names if customers are provided
+    if (customers.length > 0) {
+      const { customerMatcher } = require('./customer-matcher');
+      customerMatcher.updateCustomers(customers);
+      transaction.depositor = customerMatcher.expandPartialName(extractedName);
+    } else {
+      transaction.depositor = extractedName;
+    }
   }
   return transaction;
 }
