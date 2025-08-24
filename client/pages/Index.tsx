@@ -17,6 +17,7 @@ import {
   CreditCard,
   Download,
   X,
+  FileSpreadsheet,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -24,11 +25,21 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import TransactionsTab from "@/components/TransactionsTab";
 import MonthlySummaryTab from "@/components/MonthlySummaryTab";
 import DataInputTab from "@/components/DataInputTab";
 import CustomerTab from "@/components/CustomerTab";
 import FinalTab from "@/components/FinalTab";
+import PDFUpload from "@/components/PDFUpload";
+import ExcelUpload from "@/components/ExcelUpload";
 import {
   exportToExcel,
   exportMonthlySummaryToExcel,
@@ -167,7 +178,8 @@ export default function Index() {
   const [transactions, setTransactions] = useState(sampleTransactions);
   const [customers, setCustomers] = useState(sampleCustomers);
   const [activeTab, setActiveTab] = useState("transactions");
-
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importType, setImportType] = useState<"pdf" | "excel">("pdf");
 
   const handleExportTransactions = () => {
     exportToExcel(transactions, "all_transactions");
@@ -181,6 +193,52 @@ export default function Index() {
     exportCustomerSummaryToExcel(transactions, "customer_summary");
   };
 
+  const handleTransactionsImported = (importedTransactions: any[]) => {
+    console.log("Importing transactions:", importedTransactions);
+
+    // Merge with existing transactions
+    const newTransactions = [...transactions, ...importedTransactions];
+
+    // Sort by date
+    newTransactions.sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
+    );
+
+    setTransactions(newTransactions);
+
+    // Update customers based on new transactions
+    const customerMap = new Map();
+
+    newTransactions.forEach((transaction) => {
+      if (transaction.deposits > 0) {
+        const existing = customerMap.get(transaction.depositor) || {
+          id: Date.now() + Math.random(),
+          name: transaction.depositor,
+          totalDeposits: 0,
+          transactionCount: 0,
+          lastTransaction: transaction.date,
+          isActive: true,
+        };
+
+        existing.totalDeposits += transaction.deposits;
+        existing.transactionCount += 1;
+        existing.lastTransaction = transaction.date;
+
+        customerMap.set(transaction.depositor, existing);
+      }
+    });
+
+    setCustomers(Array.from(customerMap.values()));
+    setImportDialogOpen(false);
+
+    // Show success message
+    alert(`Successfully imported ${importedTransactions.length} transactions!`);
+  };
+
+  const handleImportClick = (type: "pdf" | "excel") => {
+    setImportType(type);
+    setImportDialogOpen(true);
+  };
 
   const handleDeleteAllTransactions = () => {
     const confirmDelete = window.confirm(
@@ -226,14 +284,24 @@ export default function Index() {
               </p>
             </div>
             <div className="flex gap-3">
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => setActiveTab("import")}
-              >
-                <Upload className="w-5 h-5 mr-2" />
-                Import PDF
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="lg">
+                    <Upload className="w-5 h-5 mr-2" />
+                    Import Data
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  <DropdownMenuItem onClick={() => handleImportClick("pdf")}>
+                    <FileText className="w-4 h-4 mr-2" />
+                    Import PDF
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => handleImportClick("excel")}>
+                    <FileSpreadsheet className="w-4 h-4 mr-2" />
+                    Import Excel
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="lg">
@@ -405,6 +473,30 @@ export default function Index() {
             </CardContent>
           </Tabs>
         </Card>
+
+        {/* Import Dialog */}
+        <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>
+                Import {importType === "pdf" ? "PDF" : "Excel"} Data
+              </DialogTitle>
+              <DialogDescription>
+                Upload your{" "}
+                {importType === "pdf" ? "PDF statement" : "Excel file"} to
+                import transaction data automatically.
+              </DialogDescription>
+            </DialogHeader>
+
+            {importType === "pdf" ? (
+              <PDFUpload onTransactionsImported={handleTransactionsImported} />
+            ) : (
+              <ExcelUpload
+                onTransactionsImported={handleTransactionsImported}
+              />
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
