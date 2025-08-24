@@ -39,8 +39,8 @@ export class CustomerMatcher {
       name: name.toUpperCase().trim(),
       totalDeposits: 0,
       transactionCount: 0,
-      lastTransaction: new Date().toISOString().split('T')[0],
-      isActive: true
+      lastTransaction: new Date().toISOString().split("T")[0],
+      isActive: true,
     };
 
     this.customers.push(newCustomer);
@@ -52,9 +52,9 @@ export class CustomerMatcher {
    */
   findExactMatch(name: string): Customer | null {
     const cleanName = name.toUpperCase().trim();
-    return this.customers.find(customer => 
-      customer.name === cleanName
-    ) || null;
+    return (
+      this.customers.find((customer) => customer.name === cleanName) || null
+    );
   }
 
   /**
@@ -67,13 +67,13 @@ export class CustomerMatcher {
 
     if (words.length === 0) return [];
 
-    return this.customers.filter(customer => {
+    return this.customers.filter((customer) => {
       const customerWords = customer.name.split(/\s+/);
-      
+
       // Single word matching
       if (words.length === 1) {
-        return customerWords.some(word => 
-          word.startsWith(words[0]) && word.length >= words[0].length
+        return customerWords.some(
+          (word) => word.startsWith(words[0]) && word.length >= words[0].length,
         );
       }
 
@@ -111,14 +111,14 @@ export class CustomerMatcher {
 
     // Then try partial matches
     const partialMatches = this.findPartialMatches(partialName);
-    
+
     if (partialMatches.length === 1) {
       // Single match - use it
       return partialMatches[0].name;
     } else if (partialMatches.length > 1) {
       // Multiple matches - use the one with most transactions (most active customer)
-      const bestMatch = partialMatches.reduce((best, current) => 
-        current.transactionCount > best.transactionCount ? current : best
+      const bestMatch = partialMatches.reduce((best, current) =>
+        current.transactionCount > best.transactionCount ? current : best,
       );
       return bestMatch.name;
     }
@@ -134,7 +134,7 @@ export class CustomerMatcher {
     if (!input || input.trim().length < 2) {
       // Return most active customers if no input
       return this.customers
-        .filter(c => c.isActive)
+        .filter((c) => c.isActive)
         .sort((a, b) => b.transactionCount - a.transactionCount)
         .slice(0, limit);
     }
@@ -142,7 +142,7 @@ export class CustomerMatcher {
     const cleanInput = input.toUpperCase().trim();
     const suggestions: { customer: Customer; score: number }[] = [];
 
-    this.customers.forEach(customer => {
+    this.customers.forEach((customer) => {
       const score = this.calculateMatchScore(cleanInput, customer.name);
       if (score > 0) {
         suggestions.push({ customer, score });
@@ -152,7 +152,7 @@ export class CustomerMatcher {
     return suggestions
       .sort((a, b) => b.score - a.score) // Sort by best match
       .slice(0, limit)
-      .map(s => s.customer);
+      .map((s) => s.customer);
   }
 
   /**
@@ -180,7 +180,7 @@ export class CustomerMatcher {
     });
 
     // Bonus for matching customer with more transactions (more likely to be correct)
-    const customer = this.customers.find(c => c.name === customerName);
+    const customer = this.customers.find((c) => c.name === customerName);
     if (customer) {
       score += Math.min(customer.transactionCount * 2, 50);
     }
@@ -191,9 +191,14 @@ export class CustomerMatcher {
   /**
    * Update customer statistics when a transaction is added
    */
-  updateCustomerStats(customerName: string, amount: number, date: string, isDeposit: boolean) {
+  updateCustomerStats(
+    customerName: string,
+    amount: number,
+    date: string,
+    isDeposit: boolean,
+  ) {
     let customer = this.findExactMatch(customerName);
-    
+
     if (!customer) {
       customer = this.addCustomer(customerName);
     }
@@ -217,7 +222,10 @@ export class CustomerMatcher {
       if (a.transactionCount !== b.transactionCount) {
         return b.transactionCount - a.transactionCount;
       }
-      return new Date(b.lastTransaction).getTime() - new Date(a.lastTransaction).getTime();
+      return (
+        new Date(b.lastTransaction).getTime() -
+        new Date(a.lastTransaction).getTime()
+      );
     });
   }
 
@@ -230,9 +238,9 @@ export class CustomerMatcher {
     }
 
     const cleanQuery = query.toUpperCase().trim();
-    return this.customers.filter(customer =>
-      customer.name.includes(cleanQuery)
-    ).sort((a, b) => b.transactionCount - a.transactionCount);
+    return this.customers
+      .filter((customer) => customer.name.includes(cleanQuery))
+      .sort((a, b) => b.transactionCount - a.transactionCount);
   }
 }
 
@@ -244,16 +252,16 @@ export const customerMatcher = new CustomerMatcher();
  */
 export function extractAndExpandCustomerName(
   transactionDescription: string,
-  customers: Customer[] = []
+  customers: Customer[] = [],
 ): string {
   // Update matcher with current customers
   customerMatcher.updateCustomers(customers);
 
   // First extract the raw name using existing logic
-  const { extractCustomerName } = require('./customer-name-extractor');
+  const { extractCustomerName } = require("./customer-name-extractor");
   const extractedName = extractCustomerName(transactionDescription);
 
-  if (!extractedName || extractedName === 'Unknown Customer') {
+  if (!extractedName || extractedName === "Unknown Customer") {
     return extractedName;
   }
 
