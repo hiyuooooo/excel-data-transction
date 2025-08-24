@@ -279,20 +279,60 @@ export default function ExcelUpload({ onTransactionsImported }: ExcelUploadProps
   };
 
   const extractDepositorFromParticulars = (particulars: string): string => {
-    // Try to extract name from common patterns
+    // Use same sophisticated patterns as PDF import
+
+    // Extract depositor name with multiple patterns (same as PDF import)
+    if (particulars.includes('MPAY')) {
+      // Pattern 1: MPAYUPITRTR followed by numbers then name
+      let mpayPattern = /MPAY.*?(?:\d+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|XXX)/i;
+      let depositorMatch = particulars.match(mpayPattern);
+
+      if (depositorMatch) {
+        return depositorMatch[1].trim().replace(/\s+/g, ' ');
+      } else {
+        // Pattern 2: More flexible name extraction
+        mpayPattern = /MPAY.*?([A-Z][A-Z\s]{2,20}?)(?:[A-Z]{3,4}XXX|\d|$)/i;
+        depositorMatch = particulars.match(mpayPattern);
+        if (depositorMatch) {
+          return depositorMatch[1].trim().replace(/\s+/g, ' ');
+        }
+      }
+    }
+
+    // Additional patterns for UPI and other transactions
     const patterns = [
+      // UPI patterns
+      /UPI.*?(?:\d+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|XXX)/i,
       /UPI.*?([A-Z][A-Z\s]{2,20}?)(?:[A-Z]{3,4}XXX|\d|$)/i,
+
+      // TRANSFER patterns
+      /TRANSFER.*?(?:\d+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|XXX)/i,
       /TRANSFER.*?([A-Z][A-Z\s]{2,20}?)(?:[A-Z]{3,4}XXX|\d|$)/i,
+
+      // NEFT patterns
+      /NEFT.*?(?:\d+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|XXX)/i,
+      /NEFT.*?([A-Z][A-Z\s]{2,20}?)(?:[A-Z]{3,4}XXX|\d|$)/i,
+
+      // RTGS patterns
+      /RTGS.*?(?:\d+)([A-Z][A-Z\s]+?)(?:SBIN|PUNB|BARB|JIOPXXX|UCBA|IBKL|XXX)/i,
+      /RTGS.*?([A-Z][A-Z\s]{2,20}?)(?:[A-Z]{3,4}XXX|\d|$)/i,
+
+      // Generic name pattern (fallback)
+      /([A-Z][A-Z\s]{2,20}?)(?:[A-Z]{3,4}XXX|\d|$)/i,
       /([A-Z][A-Z\s]{2,20})/
     ];
-    
+
     for (const pattern of patterns) {
       const match = particulars.match(pattern);
       if (match) {
-        return match[1].trim().replace(/\s+/g, ' ');
+        const name = match[1].trim().replace(/\s+/g, ' ');
+        // Filter out common non-names
+        if (!name.match(/^(TRTR|MPAY|UPI|TRANSFER|NEFT|RTGS|XXX|SBIN|PUNB|BARB|UCBA|IBKL)$/i) && name.length > 2) {
+          return name;
+        }
       }
     }
-    
+
     return 'Unknown Customer';
   };
 
