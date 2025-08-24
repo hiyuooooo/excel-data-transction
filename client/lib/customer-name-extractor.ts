@@ -60,7 +60,7 @@ export function extractCustomerName(transactionDescription: string): string {
 
   // Pattern 3: NEFT/RTGS patterns
   if (description.includes('NEFT') || description.includes('RTGS')) {
-    const neftMatch = description.match(/(?:NEFT|RTGS).*?([A-Z][A-Z\s]{3,40})/i);
+    const neftMatch = description.match(/(?:NEFT|RTGS).*?([A-Za-z][A-Za-z\s]{3,80})/i);
     if (neftMatch && isValidName(neftMatch[1])) {
       return cleanCustomerName(neftMatch[1]);
     }
@@ -84,8 +84,8 @@ export function extractCustomerName(transactionDescription: string): string {
 
   // Pattern 5: Look for names after common keywords
   const keywordPatterns = [
-    /(?:from|to|by)\s+([A-Z][A-Z\s]{3,40})/i,
-    /(?:dr|cr)\s+([A-Z][A-Z\s]{3,40})/i
+    /(?:from|to|by)\s+([A-Za-z][A-Za-z\s]{3,80})/i,
+    /(?:dr|cr)\s+([A-Za-z][A-Za-z\s]{3,80})/i
   ];
 
   for (const pattern of keywordPatterns) {
@@ -95,9 +95,9 @@ export function extractCustomerName(transactionDescription: string): string {
     }
   }
 
-  // Pattern 6: Extract any capitalized name sequence (more flexible)
+  // Pattern 6: Extract any name sequence (more flexible)
   // But exclude transaction codes at the beginning
-  const nameMatch = description.match(/(?!MPAY)\b([A-Z][A-Z\s]{2,40}?)\b/);
+  const nameMatch = description.match(/(?!MPAY)\b([A-Za-z][A-Za-z\s]{2,80}?)\b/);
   if (nameMatch && isValidName(nameMatch[1])) {
     return cleanCustomerName(nameMatch[1]);
   }
@@ -112,8 +112,7 @@ function cleanCustomerName(name: string): string {
     .replace(/\s+/g, ' ') // Replace multiple spaces with single space
     .replace(/[^\w\s]/g, '') // Remove special characters except spaces
     .replace(/\d+.*$/, '') // Remove any trailing numbers and everything after
-    .toUpperCase()
-    .substring(0, 50); // Increased limit to 50 characters
+    .toUpperCase(); // No character limit - preserve full names
 }
 
 function isValidName(name: string): boolean {
@@ -136,7 +135,7 @@ function isValidName(name: string): boolean {
     'UPITRTR', 'MPAYUPI', 'MPAYUPITRT', 'MPAYUPITRTR', 'TRTR', 'IMPS', 'RTGS', 'NEFT',
     'UPI', 'MPAY', 'REF', 'TXN', 'SBIN', 'PUNB', 'BARB',
     'JIOPXXX', 'UCBA', 'IBKL', 'HDFC', 'ICIC', 'AXIS',
-    'XXX', 'DUBINXX', 'AUBINXX', 'OD', 'AC', 'CHRG'
+    'XXX', 'DUBINXX', 'AUBINXX', 'CBINXXX', 'OD', 'AC', 'CHRG'
   ];
   
   const upperName = trimmedName.toUpperCase();
